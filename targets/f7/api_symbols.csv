@@ -1,5 +1,5 @@
 entry,status,name,type,params
-Version,+,88.32,,
+Version,+,88.34,,
 Header,+,applications/drivers/subghz/cc1101_ext/cc1101_ext_interconnect.h,,
 Header,+,applications/services/applications.h,,
 Header,+,applications/services/bt/bt_service/bt.h,,
@@ -819,6 +819,11 @@ Function,+,ble_event_dispatcher_unregister_svc_handler,void,GapSvcEventHandler*
 Function,+,ble_gatt_characteristic_delete,void,"uint16_t, BleGattCharacteristicInstance*"
 Function,+,ble_gatt_characteristic_init,void,"uint16_t, const BleGattCharacteristicParams*, BleGattCharacteristicInstance*"
 Function,+,ble_gatt_characteristic_update,_Bool,"uint16_t, BleGattCharacteristicInstance*, const void*"
+Function,+,ble_gatt_client_discover_characteristics,tBleStatus,"uint16_t, uint16_t, uint16_t"
+Function,+,ble_gatt_client_discover_descriptors,tBleStatus,"uint16_t, uint16_t, uint16_t"
+Function,+,ble_gatt_client_discover_service_by_uuid,tBleStatus,"uint16_t, uint8_t, const UUID_t*"
+Function,+,ble_gatt_client_write_descriptor,tBleStatus,"uint16_t, uint16_t, uint8_t, const uint8_t*"
+Function,+,ble_gatt_client_write_value,tBleStatus,"uint16_t, uint16_t, uint8_t, const uint8_t*"
 Function,+,ble_gatt_service_add,_Bool,"uint8_t, const Service_UUID_t*, uint8_t, uint8_t, uint16_t*"
 Function,+,ble_gatt_service_delete,_Bool,uint16_t
 Function,+,ble_glue_force_c2_mode,BleGlueCommandResult,BleGlueC2Mode
@@ -1661,6 +1666,7 @@ Function,+,furi_hal_nfc_is_hal_ready,FuriHalNfcError,
 Function,-,furi_hal_nfc_iso14443a_listener_is_raw_rx_parity,_Bool,
 Function,+,furi_hal_nfc_iso14443a_listener_set_col_res_data,FuriHalNfcError,"uint8_t*, uint8_t, uint8_t*, uint8_t"
 Function,-,furi_hal_nfc_iso14443a_listener_set_raw_rx_parity,void,_Bool
+Function,-,furi_hal_nfc_iso14443a_listener_set_unanswered_rx,void,_Bool
 Function,+,furi_hal_nfc_iso14443a_listener_tx_custom_parity,FuriHalNfcError,"const uint8_t*, const uint8_t*, size_t"
 Function,+,furi_hal_nfc_iso14443a_poller_trx_short_frame,FuriHalNfcError,FuriHalNfcaShortFrame
 Function,+,furi_hal_nfc_iso14443a_poller_tx_custom_parity,FuriHalNfcError,"const uint8_t*, size_t"
@@ -3882,6 +3888,7 @@ Function,+,subghz_protocol_keeloq_create_data,_Bool,"void*, FlipperFormat*, uint
 Function,+,subghz_protocol_keeloq_seed_create_data,_Bool,"void*, FlipperFormat*, uint32_t, uint8_t, uint16_t, uint32_t, const char*, SubGhzRadioPreset*"
 Function,+,subghz_protocol_kinggates_stylo_4k_create_data,_Bool,"void*, FlipperFormat*, uint32_t, uint8_t, uint16_t, SubGhzRadioPreset*"
 Function,+,subghz_protocol_marantec_crc8,uint8_t,"uint8_t*, size_t"
+Function,+,subghz_protocol_ppa_create_data,_Bool,"void*, FlipperFormat*, uint32_t, uint8_t, uint16_t, SubGhzRadioPreset*"
 Function,+,subghz_protocol_nice_flor_s_create_data,_Bool,"void*, FlipperFormat*, uint32_t, uint8_t, uint16_t, SubGhzRadioPreset*, _Bool"
 Function,+,subghz_protocol_nice_flor_s_decrypt_ic,uint64_t,"uint64_t, uint16_t, const char*"
 Function,+,subghz_protocol_nice_o_cnt_swap,uint16_t,uint16_t
