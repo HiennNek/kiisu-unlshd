@@ -3,7 +3,7 @@
 
 ### How to install
 
-### Option 1: Using web installer (recommended)
+### Option 1: Using web installer (Recommended)
 
 1. Visit [kiisu-web-updater.pages.dev](https://kiisu-web-updater.pages.dev/)
 2. Choose `Unleashed (Kiisu-UNLSHD)`
@@ -11,12 +11,21 @@
 
 <img width="500" alt="image" src="https://github.com/user-attachments/assets/8288a882-9c6f-41ae-afed-593b32173665" />
 
+### Option 2: Using qUnleashed (Also recommended, installs faster)
+
+1. Download [qUnleashed](https://github.com/DarkFlippers/qUnleashed)
+2. Choose `Update Channel`: `Custom`
+3. Select `Install` and choose the downloaded file
+
 <details>
-<summary> <h3> Option 2: Using Flipper Lab/qFlipper <h3> </summary>
+<summary> <h3> Option 3: Using Flipper Lab/qFlipper (Not recommended) <h3> </summary>
 
 1. Download **`kiisu-unlshd_XXXXXXXX_dd-MM-yyyy.tgz`** from the assets below
 2. Open **qFlipper** or visit [lab.flipper.net](https://lab.flipper.net)
 3. Select **Install from file** and choose the downloaded file
+
+> NOTE
+> If somehow qFlipper/Flipper Lab can't install this version (unknown error, timeout error, etc.), try using [kiisu-web-updater.pages.dev](https://kiisu-web-updater.pages.dev/) or [qUnleashed](https://github.com/DarkFlippers/qUnleashed) instead.
 
 </details>
 
