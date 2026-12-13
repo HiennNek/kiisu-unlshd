@@ -3,32 +3,30 @@
 
 > **Note:** Kiisu-UNLSHD is a community fork of [Unleashed FW](https://github.com/DarkFlippers/unleashed-firmware) for Kiisu.
 
-## Why choose this over other forks? (Actually, is there any other Unleashed fork for Kiisu other than this one?)
+## Why choose this over other forks? 
+> Actually, are there any Unleashed forks for Kiisu other than this one?
 
-- **Up-to-date** - Actively maintained and always in sync with upstream Unleashed, plus the latest tweaks and apps from upstream Kiisu FW.
+- **Up-to-date** - Actively maintained and synced with upstream Unleashed weekly, plus the latest tweaks and apps from upstream Kiisu FW.
 
-- **Rolling code & U2F support** - Includes rolling code and U2F support for Kiisu. The firmware covers most rolling code manufacturers from upstream Unleashed, but not all. If you find a missing manufacturer key, please [contribute here](https://github.com/HiennNek/non-flipper-rolling-code-support#-missing-keys).
+- **Rolling code & U2F support** - Adds rolling code and U2F support that stock Unleashed lacks on Kiisu hardware. The firmware covers most rolling code manufacturers from upstream Unleashed, but not all. If you find a missing manufacturer key, please [contribute here](https://github.com/HiennNek/non-flipper-rolling-code-support#-missing-keys).
 
-- **Kiisu assets** - Replaces all Flipper assets with Kiisu branding. Also, the original Kiisu assets had minor visual issues (noise, low-res images); this firmware ships with fixed assets redrawn by hand. Found something missing? [Open an issue](https://github.com/HiennNek/kiisu-unlshd/issues).
+- **Kiisu assets** - Replaces all Flipper assets with Kiisu branding. Also, the original Kiisu assets have minor visual issues (noise, low-res images); this firmware ships with fixed assets redrawn by hand. Found a missing or incorrect asset? [Open an issue](https://github.com/HiennNek/kiisu-unlshd/issues).
 
 ## How to install
 
-### Option #1: Using web installer (recommended)
+### Option 1: Using web installer (recommended)
 
 1. Visit [kiisu-web-updater.pages.dev](https://kiisu-web-updater.pages.dev/)
-3. Choose `Unleashed (Kiisu-UNLSHD)`
-4. Select `INSTALL` (or `UPDATE`)
+2. Choose `Unleashed (Kiisu-UNLSHD)`
+3. Select `INSTALL` (or `UPDATE`)
 
 <img width="500" alt="image" src="https://github.com/user-attachments/assets/8288a882-9c6f-41ae-afed-593b32173665" />
 
-<details>
-<summary> <h3> Option #2: Using Flipper Lab/qFlipper <h3> </summary>
+### Option 2: Using qUnleashed (also recommended, installs faster)
 
-1. Download **`kiisu-unlshd_XXXXXXXX_dd-MM-yyyy.tgz`** from [Releases](https://github.com/HiennNek/kiisu-unlshd/releases)
-2. Open **qFlipper** or visit [lab.flipper.net](https://lab.flipper.net/)
-3. Select **Install from file** and choose the downloaded file
-
-</details>
+1. Download [qUnleashed](https://github.com/DarkFlippers/qUnleashed)
+2. Choose `Update Channel`: `Custom`
+3. Select `Install` and choose the downloaded file
 
 ## How to build
 
@@ -39,7 +37,7 @@ git clone --recursive --jobs 8 https://github.com/HiennNek/kiisu-unlshd.git
 cd kiisu-unlshd/
 ```
 
-Flash directly to Kiisu (device must be connected via USB with qFlipper closed):
+Flash directly to your Kiisu (the device must be connected via USB with qFlipper or any other USB serial app closed):
 
 ```bash
 ./fbt COMPACT=1 DEBUG=0 flash_usb_full
@@ -67,40 +65,40 @@ Build and launch a single app:
 Just restart your Kiisu.
 </details>
 <details>
-<summary><b>Things broke after switching from other firmware (e.g., qFlipper/Flipper Lab shows it as incompatible, etc...)</b></summary>
+<summary><b>Things broke after switching from another firmware (qFlipper or Flipper Lab shows it as incompatible, etc.)</b></summary>
 
-Delete all files from your SD card (you can still keep captured files/downloaded DB files), then reinstall the firmware.
+Back up any captured files and downloaded databases, then delete everything else on your SD card and reinstall the firmware.
 
-If you can't flash the firmware using the normal way, try flashing it in DFU mode. (Turn off Kiisu, then hold the `OK` button and plug your Kiisu into your PC. qFlipper and lab.flipper.net will recognize it as DFU mode.)
+If you can't flash the firmware normally, try flashing it in DFU mode. (Turn off Kiisu, then hold the `OK` button while plugging it into your PC. qFlipper and lab.flipper.net will recognize it as being in DFU mode.)
 
 You can find the DFU file in the latest [releases](https://github.com/HiennNek/kiisu-unlshd/releases).
 </details>
 <details>
 <summary><b>qFlipper can't install the firmware (Unknown error occurred, timeout error, etc.)</b></summary>
 
-Use [lab.flipper.net](https://lab.flipper.net/). If it does not work, try putting it in DFU mode and flashing the DFU file.
+Use [qUnleashed](https://github.com/DarkFlippers/qUnleashed). If it does not work, try putting it in DFU mode and flashing the DFU file.
 
 How to enter DFU mode: Turn off your Kiisu, then hold the `OK` button while connecting through USB. Flipper Lab/qFlipper will recognize it as being in DFU mode.
 </details>
 <details>
-<summary><b>Why doesn't U2F work?</b></summary>
-Try deleting all files in <code>SD Card/u2f/</code>. It will regenerate all cert files.
+<summary><b>U2F doesn't work</b></summary>
+Try deleting all files in <code>SD Card/u2f/</code>. It will regenerate the certificate files.
 If it still doesn't work, then you're using an older version of Kiisu that doesn't ship with Kiisu's secret keys.
 </details>
 <details>
 <summary><b>Why can't Sub-GHz copy my remote?</b></summary>
 The upstream firmware might not support your remote.
-If you believe your remote is supported by upstream, check <a href="https://github.com/HiennNek/non-flipper-rolling-code-support#-missing-keys">non-flipper-rolling-code-support</a>.
-Or <a href="https://github.com/HiennNek/kiisu-unlshd/issues">open an issue</a>.
+If you believe your remote is supported by upstream firmware, check <a href="https://github.com/HiennNek/non-flipper-rolling-code-support#-missing-keys">non-flipper-rolling-code-support</a>.
+If you think it should be supported, <a href="https://github.com/HiennNek/kiisu-unlshd/issues">open an issue</a>.
 </details>
 <details>
 <summary><b>Windows Defender flags the firmware as a virus</b></summary>
 
 ~~Use Linux~~
 
-Windows Defender uses AI to scan and detect malware, which might create a false positive.
+Windows Defender uses heuristic detection, which can produce false positives
 
-Try using VirusTotal if you don't trust it.
+You can verify the files on VirusTotal.
 </details>
 
 ### General
@@ -108,7 +106,7 @@ Try using VirusTotal if you don't trust it.
 <details>
 <summary><b>What is Kiisu-UNLSHD?</b></summary>
 
-Kiisu-UNLSHD is a community-maintained fork of [Unleashed Firmware](https://github.com/DarkFlippers/unleashed-firmware) built specifically for the Kiisu device. It adds rolling code and U2F support that aren't available in official Unleashed firmware on Kiisu hardware, ships hand-redrawn Kiisu-branded assets, and stays continuously synced with upstream Unleashed plus the latest Kiisu-specific tweaks and apps.
+Kiisu-UNLSHD is a community-maintained fork of [Unleashed Firmware](https://github.com/DarkFlippers/unleashed-firmware) built specifically for the Kiisu device. It adds rolling code and U2F support that aren't available in official Unleashed firmware on Kiisu hardware, ships hand-redrawn Kiisu-branded assets, and is synced weekly with upstream Unleashed, along with the latest Kiisu-specific tweaks and apps.
 
 </details>
 
@@ -124,8 +122,7 @@ No. Kiisu-UNLSHD is **not** an official Unleashed branch, and it isn't the stock
 <details>
 <summary><b>How do I install Kiisu-UNLSHD?</b></summary>
 
-See above
-
+See [How to install](#how-to-install).
 </details>
 
 <details>
@@ -154,22 +151,21 @@ Rolling code is the security scheme used by many garage door openers, gate remot
 <details>
 <summary><b>Which rolling code manufacturers are supported?</b></summary>
 
-Most of the manufacturers covered by upstream Unleashed Firmware, though not all of them.
+Most manufacturers supported by upstream Unleashed, though not all.
 
 </details>
 
 <details>
 <summary><b>What if my remote/manufacturer isn't supported?</b></summary>
 
-You can contribute the missing manufacturer key at the companion repo: [non-flipper-rolling-code-support](https://github.com/HiennNek/non-flipper-rolling-code-support#-missing-keys).
+You can contribute the missing manufacturer key to the companion repo: [non-flipper-rolling-code-support](https://github.com/HiennNek/non-flipper-rolling-code-support#-missing-keys).
 
 </details>
 
 <details>
 <summary><b>What is U2F, and why didn't it work before?</b></summary>
 
-U2F (Universal 2nd Factor) is a hardware authentication standard used for two-factor login. Like rolling code, U2F functionality needs certification that other firmware doesn't ship with - Kiisu-UNLSHD adds its own support (cert generation), so U2F works on Kiisu.
-
+U2F (Universal 2nd Factor) is a hardware authentication standard used for two-factor login. Like rolling code support, U2F needs Kiisu-compatible certificates that other firmware doesn't ship with. Kiisu-UNLSHD adds its own support (including certificate generation), so U2F works on Kiisu.
 </details>
 
 <details>
