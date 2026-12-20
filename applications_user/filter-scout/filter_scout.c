@@ -42,12 +42,19 @@ bool filter_scout_scan_start(FilterScoutApp* app, const char* path) {
     if(path) furi_string_set_str(app->scan_path, path);
     const ScoutDump* dump = scout_engine_get_dump(app->engine);
     scout_rules_reset(
-        &app->rules, dump->reader, scout_dump_version_ok(dump), scout_engine_sees_unanswered());
+        &app->rules,
+        dump->reader,
+        scout_dump_version_ok(dump),
+        dump->sak,
+        scout_engine_sees_unanswered());
     return true;
 }
 
-bool filter_scout_row_page(ScoutReader reader, uint32_t row, uint32_t extra_page, uint32_t* page) {
-    const uint32_t filters = scout_rules_reader_filters(reader);
+bool filter_scout_scan_own_dump(const FilterScoutApp* app) {
+    return !furi_string_start_with_str(app->scan_path, APP_ASSETS_PATH(""));
+}
+
+bool filter_scout_row_page(uint32_t filters, uint32_t row, uint32_t extra_page, uint32_t* page) {
     const ScoutFilter filter = scout_rules_nth_filter(filters, row);
     if(filter < ScoutFilterCount) {
         *page = filter;
