@@ -15,17 +15,18 @@ extern "C" {
 #define IBUTTON_EXTRA_PLUGIN_APP_ID "IButtonExtraPlugin"
 
 /** Plugin ABI version: bump it whenever anything below changes. */
-#define IBUTTON_EXTRA_PLUGIN_API_VERSION 1
+#define IBUTTON_EXTRA_PLUGIN_API_VERSION 2
 
 typedef enum {
     iButtonTm01xEraseResultNoKey, /**< Nothing on the contacts sends a code or answers */
     iButtonTm01xEraseResultNotLocked, /**< The key answers 1-Wire: nothing to erase */
-    iButtonTm01xEraseResultErased, /**< The blank answers 1-Wire again after the clear */
-    iButtonTm01xEraseResultFailed, /**< A Cyfral or Metakom code that did not switch back */
+    iButtonTm01xEraseResultErased, /**< After the clear, it sends no code and answers 1-Wire */
+    iButtonTm01xEraseResultFailed, /**< No word went out, or no code after the power-off */
+    iButtonTm01xEraseResultStillLocked, /**< Words and clears went out, but no Dallas key after */
 } iButtonTm01xEraseResult;
 
 typedef struct {
-    /** One erase attempt on whatever touches the contacts. Blocks for up to about 1 s. */
+    /** One erase attempt on whatever touches the contacts. Blocks for up to about 1.4 s. */
     iButtonTm01xEraseResult (*tm01x_erase)(void);
 } iButtonExtraPlugin;
 
