@@ -1,4 +1,5 @@
 #include "rw057cm.h"
+#include "rw1990.h"
 
 #include <furi.h>
 #include <furi_hal_ibutton.h>
@@ -7,103 +8,140 @@
 
 #define TAG "RW057CM"
 
-#define RW057CM_ROM_SIZE 8
+/*
+ * An RW057CM is a universal blank: written as an RW1990.1, it sends the Cyfral or Metakom code its
+ * ROM lays out, see rw057cm_make_rom().
+ *
+ * After a power-up it sends its code and ignores 1-Wire, but reset non-stop from the power-up it
+ * comes to answer as a Dallas key. When varies too much to time, even on one blank: 0.2-0.9 s on
+ * the four measured. After a write it sends no code until it is powered off; then it sends the new
+ * one.
+ *
+ * A write power-cycles and wakes the blank (~1-1.7 s, ~2.3 s if it fails), writes the ROM as an
+ * RW1990.1 unless the blank already holds it, and power-cycles it again (~0.75 s). The power cycles
+ * drive the iButton pin directly, so host must be started on that pin.
+ */
+
 // The family code of the DS1990 it is written as
-#define RW057CM_FAMILY   0x01
+#define RW057CM_FAMILY 0x01
 
 // The DUBL 057-2.1's power-off. A woken blank restarts after 300 ms too; a written one rides out
 // 200 ms on its capacitor.
-#define RW057CM_POWER_OFF_MS  751
-// It wakes if a 100-150 ms low ends 300-350 ms after its power-up, and not at 275 or 375 ms.
-// Earlier, resets only meet its code; later, it ignores the low. Together they end at 325 ms.
-#define RW057CM_WAKE_AFTER_MS 200
-#define RW057CM_WAKE_LOW_MS   125
-// With this gap it answers the 3rd reset, ~6 ms after the release, but keeps sending its code if
-// the 1st comes later than ~5 ms
-#define RW057CM_WAKE_GAP_US   1500
-#define RW057CM_WAKE_RESETS   8
+#define RW057CM_POWER_OFF_MS    751
+// The slowest answer measured came 0.89 s after the power-up
+#define RW057CM_WAKE_TIMEOUT_MS 1500
 
-// OneWireHost cannot hold the line low for milliseconds, so the long lows drive the iButton pin
-static void rw057cm_power_cycle(void) {
+// Drives the pin itself: OneWireHost has no such long low. False if the write was aborted.
+static bool rw057cm_power_cycle(const iButtonWriteTargetContext* write_ctx) {
     furi_hal_ibutton_pin_write(false);
-    furi_delay_ms(RW057CM_POWER_OFF_MS);
+    const bool completed = ibutton_blank_write_delay(write_ctx, RW057CM_POWER_OFF_MS);
     furi_hal_ibutton_pin_write(true);
+
+    return completed;
 }
 
-static bool rw057cm_wake(OneWireHost* host) {
+// True once a steady ROM is read, left in held. False on a timeout or an abort.
+static bool rw057cm_wake(
+    OneWireHost* host,
+    uint8_t held[IBUTTON_BLANK_ROM_SIZE],
+    const iButtonWriteTargetContext* write_ctx) {
     onewire_host_set_timings_default(host);
 
-    // The window is timed from its power-up
-    rw057cm_power_cycle();
-    furi_delay_ms(RW057CM_WAKE_AFTER_MS);
+    if(!rw057cm_power_cycle(write_ctx)) return false;
 
-    furi_hal_ibutton_pin_write(false);
-    furi_delay_ms(RW057CM_WAKE_LOW_MS);
+    bool answered = false;
+    const uint32_t start = furi_get_tick();
 
-    bool present = false;
+    do {
+        furi_delay_ms(1);
 
-    // Released under the mask, so nothing delays the 1st reset past ~5 ms
-    FURI_CRITICAL_ENTER();
-    furi_hal_ibutton_pin_write(true);
-    for(size_t i = 0; i < RW057CM_WAKE_RESETS && !present; i++) {
-        furi_delay_us(RW057CM_WAKE_GAP_US);
-        present = onewire_host_reset(host);
+        bool awake = false;
+        if(rw1990_read_rom(host, held, IBUTTON_BLANK_ROM_SIZE)) {
+            answered = true;
+
+            // Its code can fake a presence pulse, but hardly the same ROM twice. All bytes alike is
+            // an idle or a stuck line.
+            uint8_t again[IBUTTON_BLANK_ROM_SIZE];
+            awake = memcmp(held, &held[1], IBUTTON_BLANK_ROM_SIZE - 1) != 0 &&
+                    rw1990_read_rom(host, again, sizeof(again)) &&
+                    memcmp(held, again, sizeof(again)) == 0;
+        }
+
+        if(ibutton_blank_write_aborted(write_ctx)) return false;
+        if(awake) return true;
+    } while(furi_get_tick() - start < furi_ms_to_ticks(RW057CM_WAKE_TIMEOUT_MS));
+
+    // Its code alone can get here, so the last read tells the cases apart
+    if(answered) {
+        FURI_LOG_I(
+            TAG,
+            "Not woken: presence seen, last read %02X %02X .. %02X",
+            held[0],
+            held[1],
+            held[7]);
     }
-    FURI_CRITICAL_EXIT();
 
-    return present;
+    return false;
 }
 
 // Spares a retry the rewrite. A woken RW057CM reads its CRC back as FF, and sends its code whatever
 // CRC it stores; a plain RW1990.1 that took this ROM on an earlier pass reads it back whole.
-static bool rw057cm_holds(OneWireHost* host, const uint8_t* rom) {
-    uint8_t held[RW057CM_ROM_SIZE];
-    if(!rw1990_read_rom(host, held, sizeof(held))) return false;
-
-    const size_t crc_at = RW057CM_ROM_SIZE - 1;
+static bool rw057cm_holds(const uint8_t* held, const uint8_t* rom) {
+    const size_t crc_at = IBUTTON_BLANK_ROM_SIZE - 1;
     return memcmp(held, rom, crc_at) == 0 && (held[crc_at] == rom[crc_at] || held[crc_at] == 0xFF);
 }
 
-static bool rw057cm_write(
-    OneWireHost* host,
-    uint8_t rom[RW057CM_ROM_SIZE],
-    Rw1990AbortCallback abort_cb,
-    void* context) {
-    furi_check(host);
-    rom[RW057CM_ROM_SIZE - 1] = maxim_crc8(rom, RW057CM_ROM_SIZE - 1, MAXIM_CRC8_INIT);
+void rw057cm_make_rom(
+    uint8_t rom[IBUTTON_BLANK_ROM_SIZE],
+    iButtonBlankKeyType type,
+    const uint8_t* code) {
+    memset(rom, 0, IBUTTON_BLANK_ROM_SIZE);
+    rom[0] = RW057CM_FAMILY;
 
-    if(!rw057cm_wake(host)) return false;
-    if(abort_cb && abort_cb(context)) return false;
-
-    if(!rw057cm_holds(host, rom) &&
-       !rw1990_write_v1(host, rom, RW057CM_ROM_SIZE, abort_cb, context)) {
-        FURI_LOG_I(TAG, "Woken, but the write failed");
-        return false;
+    if(type == iButtonBlankKeyTypeCyfral) {
+        memcpy(&rom[1], code, 2);
+        rom[3] = 0x01;
+    } else {
+        furi_check(type == iButtonBlankKeyTypeMetakom);
+        memcpy(&rom[1], code, 4);
     }
 
-    rw057cm_power_cycle();
-
-    return true;
+    rom[IBUTTON_BLANK_ROM_SIZE - 1] = maxim_crc8(rom, IBUTTON_BLANK_ROM_SIZE - 1, MAXIM_CRC8_INIT);
 }
 
-bool rw057cm_write_cyfral(
+static iButtonBlankWriteResult rw057cm_write(
     OneWireHost* host,
-    const uint8_t* code,
-    Rw1990AbortCallback abort_cb,
-    void* context) {
-    furi_check(code);
+    iButtonBlankKeyType type,
+    const uint8_t* data,
+    const iButtonWriteTargetContext* write_ctx) {
+    uint8_t rom[IBUTTON_BLANK_ROM_SIZE];
+    rw057cm_make_rom(rom, type, data);
 
-    uint8_t rom[RW057CM_ROM_SIZE] = {RW057CM_FAMILY, code[0], code[1], 0x01};
-    return rw057cm_write(host, rom, abort_cb, context);
+    uint8_t held[IBUTTON_BLANK_ROM_SIZE];
+    if(!rw057cm_wake(host, held, write_ctx)) return iButtonBlankWriteFailed;
+
+    if(!rw057cm_holds(held, rom)) {
+        const iButtonBlankWriteResult result =
+            rw1990_write_v1(host, iButtonBlankKeyTypeDallas, rom, write_ctx);
+        if(result != iButtonBlankWriteDone) {
+            FURI_LOG_I(TAG, "Woken, but not written");
+            return result;
+        }
+    }
+
+    return rw057cm_power_cycle(write_ctx) ? iButtonBlankWriteDone : iButtonBlankWriteFailed;
 }
 
-bool rw057cm_write_metakom(
-    OneWireHost* host,
-    const uint8_t* code,
-    Rw1990AbortCallback abort_cb,
-    void* context) {
-    furi_check(code);
-
-    uint8_t rom[RW057CM_ROM_SIZE] = {RW057CM_FAMILY, code[0], code[1], code[2], code[3]};
-    return rw057cm_write(host, rom, abort_cb, context);
-}
+const iButtonBlank ibutton_blank_rw057cm = {
+    .name = "RW057CM",
+    // On despite its cost: a plain RW1990.1 on the reader takes this ROM in place of its own, and
+    // the write still reports failure
+    .enabled_by_default = true,
+    // Any blank that takes an RW1990.1 write takes the ROM, but only this one then sends the code
+    .confirm_by_code = true,
+    .write =
+        {
+            [iButtonBlankKeyTypeCyfral] = rw057cm_write,
+            [iButtonBlankKeyTypeMetakom] = rw057cm_write,
+        },
+};

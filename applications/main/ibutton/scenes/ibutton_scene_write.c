@@ -94,7 +94,7 @@ void ibutton_scene_write_on_enter(void* context) {
 
     // Write ID only: write_copy rewrites the same chip and never consults write targets, so
     // an empty blank list must not block it. Knowable before the worker runs, so say it
-    // rather than flashing up a writing screen the first tick would replace a second later.
+    // rather than flashing up a writing screen the first tick would replace.
     if(ibutton->write_mode == iButtonWriteModeId && enabled == 0) {
         ibutton_scene_write_show_error(ibutton, "No blanks enabled.\nEnable one in\nSettings");
         view_dispatcher_switch_to_view(ibutton->view_dispatcher, iButtonViewWidget);
@@ -103,7 +103,7 @@ void ibutton_scene_write_on_enter(void* context) {
 
     // The only type that can be tried is named up front: one that can rule the blank out is
     // never announced without a blank, and any other would show only once the first pass
-    // starts, a second in.
+    // starts.
     const iButtonWriteTargetMask candidates =
         enabled & ibutton_protocols_get_write_targets(ibutton->protocols, key);
     const bool sole = ibutton->write_mode == iButtonWriteModeId && candidates &&
@@ -140,8 +140,7 @@ bool ibutton_scene_write_on_event(void* context, SceneManagerEvent event) {
             // A pass that announced several blank types gave up, so drop the last one -
             // leaving it up claims that type is being tried until the next tick a second later.
             // A pass that announced one type or none keeps it: that type is the only candidate
-            // left, and an attempt with no blank fails at its first reset, so its name would
-            // only flash.
+            // left.
             if(scene_manager_get_scene_state(scene_manager, iButtonSceneWrite) > 1) {
                 ibutton_scene_write_draw(ibutton, NULL);
             }
