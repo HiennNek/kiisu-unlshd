@@ -232,7 +232,8 @@ const AboutDialogScreen about_screens[] = {
     unleashed_info_screen3,
     product_screen,
     // compliance_screen,
-    // address_screen};
+    // address_screen
+};
 
 int32_t about_settings_app(void* p) {
     UNUSED(p);
