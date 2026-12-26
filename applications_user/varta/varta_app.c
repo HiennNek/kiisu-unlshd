@@ -187,6 +187,10 @@ static VartaApp* varta_app_alloc(void) {
         VartaAppViewVarItemList,
         variable_item_list_get_view(app->var_item_list));
 
+    app->result_view = varta_result_view_alloc(app->view_dispatcher);
+    view_dispatcher_add_view(
+        app->view_dispatcher, VartaAppViewResult, varta_result_view_get_view(app->result_view));
+
     // The whole table: the worker feeds every decoder a tag's envelope could belong to, and
     // lfrfid_dict_file_load() can come back with any protocol in it. Indexing alone would be
     // satisfied by the three EM4100 variants.
@@ -228,6 +232,7 @@ static void varta_app_free(VartaApp* app) {
     view_dispatcher_remove_view(app->view_dispatcher, VartaAppViewByteInput);
     view_dispatcher_remove_view(app->view_dispatcher, VartaAppViewWidget);
     view_dispatcher_remove_view(app->view_dispatcher, VartaAppViewVarItemList);
+    view_dispatcher_remove_view(app->view_dispatcher, VartaAppViewResult);
 
     loading_free(app->loading);
     submenu_free(app->submenu);
@@ -235,6 +240,7 @@ static void varta_app_free(VartaApp* app) {
     byte_input_free(app->byte_input);
     widget_free(app->widget);
     variable_item_list_free(app->var_item_list);
+    varta_result_view_free(app->result_view);
 
     view_dispatcher_free(app->view_dispatcher);
     scene_manager_free(app->scene_manager);
