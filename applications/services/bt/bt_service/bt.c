@@ -3,11 +3,13 @@
 
 #include <core/check.h>
 #include <furi_hal_bt.h>
+#include <furi_hal_power.h>
 #include <services/battery_service.h>
 #include <notification/notification_messages.h>
 #include <gui/elements.h>
 #include <assets_icons.h>
 #include <profiles/serial_profile.h>
+#include <string.h>
 
 #define TAG "BtSrv"
 
@@ -155,9 +157,11 @@ static void bt_battery_level_changed_callback(const void* _event, void* context)
 
 Bt* bt_alloc(void) {
     Bt* bt = malloc(sizeof(Bt));
+    memset(bt, 0, sizeof(Bt));
+
+    bt->status = BtStatusOff;
     // Init default maximum packet size
     bt->max_packet_size = BLE_PROFILE_SERIAL_PACKET_SIZE_MAX;
-    bt->current_profile = NULL;
     // Keys storage
     bt->keys_storage = bt_keys_storage_alloc(BT_KEYS_STORAGE_PATH);
     // Alloc queue
@@ -378,7 +382,8 @@ void bt_open_rpc_connection(Bt* bt) {
     if(!bt->rpc_session && bt->status == BtStatusConnected) {
         // Clear BT_RPC_EVENT_DISCONNECTED because it might be set from previous session
         furi_event_flag_clear(bt->rpc_event, BT_RPC_EVENT_DISCONNECTED);
-        if(furi_hal_bt_check_profile_type(bt->current_profile, ble_profile_serial)) {
+        if(bt->current_profile &&
+           furi_hal_bt_check_profile_type(bt->current_profile, ble_profile_serial)) {
             // Open RPC session
             bt->rpc_session = rpc_session_open(bt->rpc, RpcOwnerBle);
             if(bt->rpc_session) {
@@ -399,13 +404,34 @@ void bt_open_rpc_connection(Bt* bt) {
 }
 
 void bt_close_rpc_connection(Bt* bt) {
-    if(furi_hal_bt_check_profile_type(bt->current_profile, ble_profile_serial) &&
+    if(bt->current_profile &&
+       furi_hal_bt_check_profile_type(bt->current_profile, ble_profile_serial) &&
        bt->rpc_session) {
         FURI_LOG_I(TAG, "Close RPC connection");
         furi_event_flag_set(bt->rpc_event, BT_RPC_EVENT_DISCONNECTED);
         rpc_session_close(bt->rpc_session);
         ble_profile_serial_set_event_callback(bt->current_profile, 0, NULL, NULL);
         bt->rpc_session = NULL;
+    }
+}
+
+static void bt_set_insomnia(Bt* bt, bool enabled) {
+    if(enabled && !bt->insomnia_held) {
+        furi_hal_power_insomnia_enter();
+        bt->insomnia_held = true;
+    } else if(!enabled && bt->insomnia_held) {
+        furi_hal_power_insomnia_exit();
+        bt->insomnia_held = false;
+    }
+}
+
+static void bt_apply_settings(Bt* bt) {
+    if(bt->bt_settings.enabled && bt->current_profile) {
+        bt_set_insomnia(bt, true);
+        furi_hal_bt_start_advertising();
+    } else {
+        furi_hal_bt_stop_advertising();
+        bt_set_insomnia(bt, false);
     }
 }
 
@@ -425,12 +451,11 @@ static void bt_change_profile(Bt* bt, BtMessage* message) {
             bt);
         if(bt->current_profile) {
             FURI_LOG_I(TAG, "Bt App started");
-            if(bt->bt_settings.enabled) {
-                furi_hal_bt_start_advertising();
-            }
+            bt_apply_settings(bt);
             furi_hal_bt_set_key_storage_change_callback(bt_on_key_storage_change_callback, bt);
         } else {
             FURI_LOG_E(TAG, "Failed to start Bt App");
+            bt_set_insomnia(bt, false);
         }
         if(message->profile_instance) {
             *message->profile_instance = bt->current_profile;
@@ -441,6 +466,7 @@ static void bt_change_profile(Bt* bt, BtMessage* message) {
 
     } else {
         bt_show_warning(bt, "Radio stack doesn't support this app");
+        bt_set_insomnia(bt, false);
         if(message->result) {
             *message->result = false;
         }
@@ -455,25 +481,19 @@ static void bt_close_connection(Bt* bt) {
     furi_hal_bt_stop_advertising();
 }
 
-static void bt_apply_settings(Bt* bt) {
-    if(bt->bt_settings.enabled) {
-        furi_hal_bt_start_advertising();
-    } else {
-        furi_hal_bt_stop_advertising();
-    }
-}
-
 static void bt_load_keys(Bt* bt) {
     if(!furi_hal_bt_is_gatt_gap_supported()) {
         bt_show_warning(bt, "Unsupported radio stack");
         bt->status = BtStatusUnavailable;
         return;
 
-    } else if(bt_keys_storage_is_changed(bt->keys_storage)) {
+    } else if(!bt->current_profile || bt_keys_storage_is_changed(bt->keys_storage)) {
         FURI_LOG_I(TAG, "Loading new keys");
 
         bt_close_rpc_connection(bt);
-        bt_keys_storage_load(bt->keys_storage);
+        if(!bt_keys_storage_load(bt->keys_storage)) {
+            FURI_LOG_E(TAG, "BLE keys load failed");
+        }
 
         bt->current_profile = NULL;
     } else {
@@ -523,11 +543,7 @@ static void bt_init_keys_settings(Bt* bt) {
     furi_pubsub_subscribe(storage_get_pubsub(storage), bt_storage_callback, bt);
 
     if(storage_sd_status(storage) != FSE_OK) {
-        FURI_LOG_D(TAG, "SD Card not ready, skipping settings");
-
-        // Just start the BLE serial application without loading the keys or settings
-        bt_start_application(bt);
-        return;
+        FURI_LOG_D(TAG, "SD not ready");
     }
 
     bt_handle_reload_keys_settings(bt);
