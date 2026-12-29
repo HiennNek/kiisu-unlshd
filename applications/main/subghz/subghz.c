@@ -56,6 +56,7 @@ static void subghz_rpc_command_callback(const RpcAppSystemEvent* event, void* co
         rpc_system_app_confirm(subghz->rpc_ctx, false);
     }
 }
+
 /*
 static void subghz_load_custom_presets(SubGhzSetting* setting) {
     furi_assert(setting);
@@ -226,25 +227,21 @@ SubGhz* subghz_alloc(bool alloc_for_tx_only) {
     subghz->gen_info = malloc(sizeof(GenInfo));
 
     if(!alloc_for_tx_only) {
-        subghz->ignore_filter = subghz->last_settings->ignore_filter;
-        subghz->filter = subghz->last_settings->filter;
-        subghz->tx_power = subghz->last_settings->tx_power;
-    } else {
-        subghz->filter = SubGhzProtocolFlag_Decodable;
-        subghz->ignore_filter = 0x0;
-        subghz->tx_power = 0;
-    }
-
-    subghz_txrx_receiver_set_filter(subghz->txrx, subghz->filter);
-    subghz_txrx_set_need_save_callback(subghz->txrx, subghz_save_to_file, subghz);
-
-    if(!alloc_for_tx_only) {
         if(!float_is_equal(subghz->last_settings->rssi, 0)) {
             subghz_threshold_rssi_set(subghz->threshold_rssi, subghz->last_settings->rssi);
         } else {
             subghz->last_settings->rssi = SUBGHZ_LAST_SETTING_FREQUENCY_ANALYZER_TRIGGER;
         }
+        subghz->ignore_list = subghz_ignore_list_alloc();
+        subghz->filter = subghz->last_settings->filter;
+        subghz->tx_power = subghz->last_settings->tx_power;
+    } else {
+        subghz->filter = SubGhzProtocolFlag_Decodable;
+        subghz->tx_power = 0;
     }
+
+    subghz_txrx_receiver_set_filter(subghz->txrx, subghz->filter);
+    subghz_txrx_set_need_save_callback(subghz->txrx, subghz_save_to_file, subghz);
 #if SUBGHZ_MEASURE_LOADING
     load_ticks = furi_get_tick() - load_ticks;
     FURI_LOG_I(TAG, "Loaded: %ld ms.", load_ticks);
@@ -345,6 +342,7 @@ void subghz_free(SubGhz* subghz, bool alloc_for_tx_only) {
     subghz_threshold_rssi_free(subghz->threshold_rssi);
 
     if(!alloc_for_tx_only) {
+        subghz_ignore_list_free(subghz->ignore_list);
         subghz_history_free(subghz->history);
         furi_mutex_free(subghz->history_mutex);
     }
