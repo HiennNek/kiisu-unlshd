@@ -1,6 +1,6 @@
 ## Main changes
 - Current API: 88.44
-- Apps: Build tag (**29dec2026p2**) - **Check out more Apps updates and fixes by following** [this link](https://github.com/xMasterX/all-the-plugins/commits/dev)
+- Apps: Build tag (**29dec2026p3**) - **Check out more Apps updates and fixes by following** [this link](https://github.com/xMasterX/all-the-plugins/commits/dev)
 - iButton: **Fix some RW1990.1 blanks never getting written: Write ID stayed on "Writing ID" when the blank reset mid-write** (by @mishamyte | PR #1314, #1325 | Fixes #1143)
 - Main Menu: **Add optional Snowfall holiday style plugin with falling snow, twinkling garland, tree, gifts and app icons** (Settings > Main Menu > Style) (by @ANTONiO-eagle | PR #1315)
 - iButton: **Erase TM01x blanks locked as Cyfral or Metakom (Extra Actions > Erase TM01x)** (by @mishamyte | PR #1316, #1318, #1319, #1320)
@@ -83,6 +83,7 @@
 - NFC: **Emulated MIFARE Classic cards answer readers sooner: blocks by 0.17 ms, logins by 0.1 ms** (by @mishamyte | PR #1446)
 - SubGHz: **Ignore any protocol in Read, not only the five fixed groups: pick them in `Sub-GHz` > `Ignore List` or in Config, or hold OK on a signal. One switch in Config turns the whole list on and off, and the bottom line names what was ignored** ([SubGHzIgnoreList.md](https://github.com/DarkFlippers/unleashed-firmware/blob/dev/documentation/SubGHzIgnoreList.md)) (by @mishamyte | PR #1443 | Closes #1034)
 - SubGHz: **Fix ignored signals coming back as `BinRAW` in Read when Bin RAW is on, and a possible crash when a signal is decoded while Bin RAW analyses the recording** (by @mishamyte | PR #1443)
+- SubGHz: **Fix a file loaded over RPC while another signal is still being sent being overwritten with that signal** (by @mishamyte | PR #1460 | Fixes #1459)
 - SubGHz: **Fix JS scripts, RPC and the CLI sending the button of an earlier signal, and often writing it into the file that was sent** (by @mishamyte | PR #1454 | Fixes #1452)
 - SubGHz: **Fix Edit Button not saving the new button of Proteco remotes** (by @mishamyte | PR #1454 | Fixes #1453)
 - SubGHz: **Fix Send deleting more signals than it needs when `Delete old signals` is on and the list also has a protocol that needs more memory, such as Nice FloR-S or `BinRAW`** (by @mishamyte | PR #1447)
