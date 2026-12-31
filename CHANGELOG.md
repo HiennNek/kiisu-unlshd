@@ -1,6 +1,6 @@
 ## Main changes
 - Current API: 88.44
-- Apps: Build tag (**29dec2026p3**) - **Check out more Apps updates and fixes by following** [this link](https://github.com/xMasterX/all-the-plugins/commits/dev)
+- Apps: Build tag (**30dec2026**) - **Check out more Apps updates and fixes by following** [this link](https://github.com/xMasterX/all-the-plugins/commits/dev)
 - iButton: **Fix some RW1990.1 blanks never getting written: Write ID stayed on "Writing ID" when the blank reset mid-write** (by @mishamyte | PR #1314, #1325 | Fixes #1143)
 - Main Menu: **Add optional Snowfall holiday style plugin with falling snow, twinkling garland, tree, gifts and app icons** (Settings > Main Menu > Style) (by @ANTONiO-eagle | PR #1315)
 - iButton: **Erase TM01x blanks locked as Cyfral or Metakom (Extra Actions > Erase TM01x)** (by @mishamyte | PR #1316, #1318, #1319, #1320)
@@ -95,6 +95,7 @@
 - SubGHz: **Fix Rename of a RAW file after Decode or a cancelled Delete: Read RAW kept looking for the old name, or a decoded signal was saved instead. Fix Delete of it after a cancelled Save of a decoded signal** (by @mishamyte | PR #1457)
 - SubGHz: **Fix a long Back on the "Saved" and "Deleted" messages reopening the name input or the delete question of a file that is already saved or gone** (by @mishamyte | PR #1457)
 - SubGHz: **Fix `Exit` and `Erase` in Read RAW deleting a saved RAW file after its send was refused** (blocked frequency or not enough memory) (by @mishamyte | PR #1458)
+- SubGHz: **Delete a signal in Read by holding Right until the bar fills. The old 0.3 s hold showed nothing and could delete a signal that had just come in** (by @mishamyte | PR #1461)
 - Updater: **New update screen icon and "UNLEASHING" header** (icon by pr3)
 - OFW: LFRFID: add `AVID` protocol for AVID encrypted pet tags (read, emulate, T5577 write)
 ## Other changes
