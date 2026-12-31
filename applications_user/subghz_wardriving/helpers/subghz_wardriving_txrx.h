@@ -6,44 +6,48 @@
 #include <lib/subghz/subghz_setting.h>
 #include <lib/subghz/receiver.h>
 #include <lib/subghz/transmitter.h>
-#include <lib/subghz/protocols/raw.h>
 #include <lib/subghz/devices/devices.h>
 
 typedef struct SubGhzWarDrivingTxRx SubGhzWarDrivingTxRx;
 
-typedef void (*SubGhzTxRxNeedSaveCallback)(void* context);
-
 typedef enum {
     SubGhzTxRxStartTxStateOk,
     SubGhzTxRxStartTxStateErrorOnlyRx,
+    SubGhzTxRxStartTxStateErrorNoEncoder,
+    SubGhzTxRxStartTxStateErrorNoAnswer, // from the radio module
     SubGhzTxRxStartTxStateErrorParserOthers,
     SubGhzTxRxStartTxStateErrorNoMemory,
 } SubGhzTxRxStartTxState;
 
-/** Free block a send needs. The BinRAW encoder is the largest: 10240 + 2560 bytes */
-// What one allocation costs on top of what it asks for: the allocator header, rounded up to
-// the alignment. The largest free block is reported with that header counted in, and a
-// request spends it out of the block it lands in, so a free block of exactly N bytes cannot
-// serve a request for N. It has to be this and not a byte more, or the block handed back
-// after a send reads as too small to take again - every size here is a multiple of the
-// alignment, so no rounding is left to do
-#define SUBGHZ_TX_BLOCK_OVERHEAD 8
+// Is there a free block for one allocation of this size. A failed malloc ends in furi_check, so
+// it has to be known to fit first
+bool subghz_wardriving_txrx_tx_memory_available(size_t need);
 
-// Block a send of this protocol needs in one piece
+// Block the encoder of this protocol needs in one piece
 size_t subghz_wardriving_txrx_tx_block_need(const char* protocol);
 
 // Hold a send block of this size, growing or shrinking what is already held. The history
 // calls this with the widest need among the signals it keeps, so every one of them stays
-// sendable without reserving for protocols that are not there. False when no such block
-// exists, and the previous one is kept
+// sendable if there is room, without reserving for protocols that are not there. False when
+// no such block exists, and the previous one is kept
 bool subghz_wardriving_txrx_tx_block_reserve(size_t need);
+
+// Hold no more than this, now and at the next RX start. Never takes more than is held, so a
+// delete that makes room cannot lose it here
+void subghz_wardriving_txrx_tx_block_shrink(size_t need);
+
+// Let go of the held block. The next RX start tries to take it again
+void subghz_wardriving_txrx_tx_block_drop(void);
+
+// Take it again now, if there is room
+void subghz_wardriving_txrx_tx_block_take_back(void);
 
 // Size of the send block currently held, 0 when none is
 size_t subghz_wardriving_txrx_tx_block_size(void);
 
-// Free block a send needs when the protocol is not one of the few that reserve more.
+// Free block an encoder needs when the protocol is not one of the few that need more.
 // The largest of the rest is Power Smart at 1040 timings of 4 bytes,
-// then CAME Atomo at 1024 and Beninca ARC at 800
+// then CAME Atomo at 1024 and Alutech AT-4N at 1008
 #define SUBGHZ_TX_MIN_FREE_BLOCK_DEFAULT 4608
 
 /**
@@ -61,7 +65,7 @@ SubGhzWarDrivingTxRx* subghz_wardriving_txrx_alloc(void);
 void subghz_wardriving_txrx_free(SubGhzWarDrivingTxRx* instance);
 
 /**
- * Release the RX pipeline (worker, receiver and environment, ~40K) until it is
+ * Release the RX pipeline (worker, receiver and environment, ~31K) until it is
  * needed again. A no-op while TX/RX is running, and safe to call at any time:
  * the pipeline is transparently rebuilt by the first call that needs it.
  *
@@ -71,6 +75,10 @@ void subghz_wardriving_txrx_free(SubGhzWarDrivingTxRx* instance);
  * @param instance Pointer to a SubGhzTxRx
  */
 void subghz_wardriving_txrx_rx_pipeline_release(SubGhzWarDrivingTxRx* instance);
+
+/** Stop RX and make the decoders anew, which gives back the 10K of the Bin RAW one. Invalidates
+ * subghz_wardriving_txrx_get_decoder(), as the release above does */
+void subghz_wardriving_txrx_receiver_renew(SubGhzWarDrivingTxRx* instance);
 
 /**
  * Check if the database is loaded
@@ -86,8 +94,6 @@ bool subghz_wardriving_txrx_is_database_loaded(SubGhzWarDrivingTxRx* instance);
  * @param instance Pointer to a SubGhzTxRx
  * @param preset_name Name of preset
  * @param frequency Frequency in Hz
- * @param latitude Latitude in float
- * @param longitude Longitude in float
  * @param preset_data Data of preset
  * @param preset_data_size Size of preset data
  */
@@ -95,8 +101,6 @@ void subghz_wardriving_txrx_set_preset(
     SubGhzWarDrivingTxRx* instance,
     const char* preset_name,
     uint32_t frequency,
-    float latitude,
-    float longitude,
     uint8_t* preset_data,
     size_t preset_data_size);
 
@@ -115,12 +119,10 @@ uint8_t* subghz_wardriving_txrx_set_tx_power(
 /**
  * Get name of preset
  * 
- * @param instance Pointer to a SubGhzTxRx
  * @param preset String of preset 
- * @return const char*  Name of preset
+ * @return const char*  Name of preset, empty if it is not known
  */
-const char*
-    subghz_wardriving_txrx_get_preset_name(SubGhzWarDrivingTxRx* instance, const char* preset);
+const char* subghz_wardriving_txrx_get_preset_name(const char* preset);
 
 /**
  * Get of preset
@@ -129,35 +131,6 @@ const char*
  * @return SubGhzRadioPreset Preset
  */
 SubGhzRadioPreset subghz_wardriving_txrx_get_preset(SubGhzWarDrivingTxRx* instance);
-
-/**
- * Get string frequency and modulation
- * 
- * @param instance Pointer to a SubGhzTxRx
- * @param frequency Pointer to a string frequency
- * @param modulation Pointer to a string modulation
- */
-void subghz_wardriving_txrx_get_frequency_and_modulation(
-    SubGhzWarDrivingTxRx* instance,
-    FuriString* frequency,
-    FuriString* modulation,
-    bool long_name);
-
-/**
- * Get latitude value
- *
- * @param instance Pointer to a SubGhzTxRx
- * @return latitude
-*/
-float subghz_wardriving_txrx_get_latitude(SubGhzWarDrivingTxRx* instance);
-
-/**
- * Get longitude value
- *
- * @param instance Pointer to a SubGhzTxRx
- * @return longitude
-*/
-float subghz_wardriving_txrx_get_longitude(SubGhzWarDrivingTxRx* instance);
 
 /**
  * Start TX CC1101
@@ -217,46 +190,11 @@ void subghz_wardriving_txrx_hopper_set_state(
     SubGhzHopperState state);
 
 /**
- * Unpause hopper
- * 
- * @param instance Pointer to a SubGhzTxRx
- */
-void subghz_wardriving_txrx_hopper_unpause(SubGhzWarDrivingTxRx* instance);
-
-/**
- * Set pause hopper
- * 
- * @param instance Pointer to a SubGhzTxRx
- */
-void subghz_wardriving_txrx_hopper_pause(SubGhzWarDrivingTxRx* instance);
-
-/**
- * Speaker on
- * 
- * @param instance Pointer to a SubGhzTxRx 
- */
-void subghz_wardriving_txrx_speaker_on(SubGhzWarDrivingTxRx* instance);
-
-/**
  * Speaker off
  * 
  * @param instance Pointer to a SubGhzTxRx 
  */
 void subghz_wardriving_txrx_speaker_off(SubGhzWarDrivingTxRx* instance);
-
-/**
- * Speaker mute
- * 
- * @param instance Pointer to a SubGhzTxRx 
- */
-void subghz_wardriving_txrx_speaker_mute(SubGhzWarDrivingTxRx* instance);
-
-/**
- * Speaker unmute
- * 
- * @param instance Pointer to a SubGhzTxRx 
- */
-void subghz_wardriving_txrx_speaker_unmute(SubGhzWarDrivingTxRx* instance);
 
 /**
  * Set state speaker
@@ -267,14 +205,6 @@ void subghz_wardriving_txrx_speaker_unmute(SubGhzWarDrivingTxRx* instance);
 void subghz_wardriving_txrx_speaker_set_state(
     SubGhzWarDrivingTxRx* instance,
     SubGhzSpeakerState state);
-
-/**
- * Get state speaker
- * 
- * @param instance Pointer to a SubGhzTxRx 
- * @return SubGhzSpeakerState 
- */
-SubGhzSpeakerState subghz_wardriving_txrx_speaker_get_state(SubGhzWarDrivingTxRx* instance);
 
 /**
  * load decoder by name protocol
@@ -294,18 +224,6 @@ bool subghz_wardriving_txrx_load_decoder_by_name_protocol(
  * @return SubGhzProtocolDecoderBase* Pointer to a SubGhzProtocolDecoderBase
  */
 SubGhzProtocolDecoderBase* subghz_wardriving_txrx_get_decoder(SubGhzWarDrivingTxRx* instance);
-
-/**
- * Set callback for save data
- * 
- * @param instance Pointer to a SubGhzTxRx
- * @param callback Callback for save data
- * @param context Context for callback
- */
-void subghz_wardriving_txrx_set_need_save_callback(
-    SubGhzWarDrivingTxRx* instance,
-    SubGhzTxRxNeedSaveCallback callback,
-    void* context);
 
 /**
  * Get pointer to a load data key
@@ -337,9 +255,7 @@ bool subghz_wardriving_txrx_protocol_is_serializable(SubGhzWarDrivingTxRx* insta
  * @param instance Pointer to a SubGhzTxRx 
  * @return bool True if it is possible to send this protocol
  */
-bool subghz_wardriving_txrx_protocol_is_transmittable(
-    SubGhzWarDrivingTxRx* instance,
-    bool check_type);
+bool subghz_wardriving_txrx_protocol_is_transmittable(SubGhzWarDrivingTxRx* instance);
 
 /**
  * Set filter, what types of decoder to use 
@@ -363,18 +279,6 @@ void subghz_wardriving_txrx_set_rx_callback(
     SubGhzReceiverCallback callback,
     void* context);
 
-/**
- * Set callback for Raw decoder, end of data transfer  
- * 
- * @param instance Pointer to a SubGhzTxRx
- * @param callback Callback for Raw decoder, end of data transfer 
- * @param context Context for callback
- */
-void subghz_wardriving_txrx_set_raw_file_encoder_worker_callback_end(
-    SubGhzWarDrivingTxRx* instance,
-    SubGhzProtocolEncoderRAWCallbackEnd callback,
-    void* context);
-
 /* Checking if an external radio device is connected
 * 
 * @param instance Pointer to a SubGhzTxRx
@@ -384,6 +288,12 @@ void subghz_wardriving_txrx_set_raw_file_encoder_worker_callback_end(
 bool subghz_wardriving_txrx_radio_device_is_external_connected(
     SubGhzWarDrivingTxRx* instance,
     const char* name);
+
+/** The external module is set, but does not answer any more */
+bool subghz_wardriving_txrx_radio_device_is_lost(SubGhzWarDrivingTxRx* instance);
+
+/** Use the radio inside, but leave the 5 V on: a GPS module may run on them */
+void subghz_wardriving_txrx_radio_device_drop_external(SubGhzWarDrivingTxRx* instance);
 
 /* Set the selected radio device to use
 *
@@ -409,13 +319,6 @@ SubGhzRadioDeviceType subghz_wardriving_txrx_radio_device_get(SubGhzWarDrivingTx
 */
 float subghz_wardriving_txrx_radio_device_get_rssi(SubGhzWarDrivingTxRx* instance);
 
-/* Get name the selected radio device to use
-*
-* @param instance Pointer to a SubGhzTxRx
-* @return const char* Name of installed radio device
-*/
-const char* subghz_wardriving_txrx_radio_device_get_name(SubGhzWarDrivingTxRx* instance);
-
 /* Get intelligence whether frequency the selected radio device to use
 *
 * @param instance Pointer to a SubGhzTxRx
@@ -425,25 +328,9 @@ bool subghz_wardriving_txrx_radio_device_is_frequency_valid(
     SubGhzWarDrivingTxRx* instance,
     uint32_t frequency);
 
-bool subghz_wardriving_txrx_radio_device_is_tx_allowed(
-    SubGhzWarDrivingTxRx* instance,
-    uint32_t frequency);
-
-void subghz_wardriving_txrx_set_debug_pin_state(SubGhzWarDrivingTxRx* instance, bool state);
-bool subghz_wardriving_txrx_get_debug_pin_state(SubGhzWarDrivingTxRx* instance);
-
 void subghz_wardriving_txrx_reset_dynamic_and_custom_btns(SubGhzWarDrivingTxRx* instance);
 
-SubGhzReceiver* subghz_wardriving_txrx_get_receiver(
-    SubGhzWarDrivingTxRx* instance); // TODO use only in DecodeRaw
-
-/**
- * @brief Set current preset AM650 without additional params
- * 
- * @param instance - instance Pointer to a SubGhzTxRx
- * @param frequency - frequency of preset, if pass 0 then taking default frequency 433.92MHz
- */
-void subghz_wardriving_txrx_set_default_preset(SubGhzWarDrivingTxRx* instance, uint32_t frequency);
+SubGhzReceiver* subghz_wardriving_txrx_get_receiver(SubGhzWarDrivingTxRx* instance);
 
 /**
  * @brief Set current preset by index

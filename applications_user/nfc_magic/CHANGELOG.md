@@ -1,5 +1,100 @@
 # Changelog
 
+## 2.6
+
+### Changed
+
+- **New look.** The menus, scan, questions, progress and results are drawn with the
+  [Ink](https://github.com/DarkFlippers/flipper-ink) UI kit. The keyboard, the byte editor, the file
+  list and the long info pages stay as they were.
+- **A result stays until you leave it.** After a full write it names the card, the file and the UID, and
+  **Finish** goes to the start menu. After a failure Back goes to the card's menu, or to the start menu
+  where the screen says **Finish**. OK is **Retry** where another try can help.
+- **What can't be undone has to be held.** Hold Right to wipe a card, to reset a Gen 4 card, to set its
+  password, or to use a password on an Ultralight. A wipe of a Gen 1, Gen 2 or Gen 4 card could start
+  without a question. A plain write still takes one press.
+- **All warnings before a write are on one screen**, with the number of blocks that keep their old data.
+  Hold OK to write anyway.
+- **Write, Wipe and Dump count the blocks** on every type of card.
+- **A partial write or wipe says how many blocks are left and why.** Details lists them, by sector on a
+  MIFARE Classic: no key, locked, refused by the card, not in the file, or not on the card.
+- **The Gen 4 menu shows the shadow mode, the direct write mode and whether a password is set.**
+- **The scan names an NfcV card where it can**: Gen 2, Gen 3, or likely an ordinary one, with its UID and
+  its number of blocks. For the rest it says that only a write can tell. It never changes the card.
+- **Write and Write UID find out by themselves how an NfcV card takes a new UID.** There is no question
+  about Gen 1 and block numbers any more. The Gen 1 writes only go out where blocks 56, 57, 62 and 63
+  hold no data, and a card that isn't magic gets them back blank, or the screen says that it did not. So a
+  card that keeps data there is no longer tried as Gen 1.
+- **Write UID changes nothing but the UID.** It used to set a Gen 2 NfcV card to 64 blocks and IC
+  reference 8B as well.
+
+### Fixed
+
+- **The app works while a PC or a phone shows the Flipper's screen.** It used to run out of memory,
+  because it loaded the code for every type of card at once. Now it loads only the code for the scan, then
+  only the code for the card that was found. It is still a single file. If there is still too little
+  memory, the app says so.
+- **A card removed during a Gen 2 or MIFARE Classic write or wipe is reported**, and so is a USCUID-UL
+  that is written without its backdoor. The app used to wait for it forever. After about 2 seconds it now
+  shows how far it got. (#252)
+- **Back really leaves a running Gen 2 or MIFARE Classic write or wipe.** It used to land on the
+  warnings, which could start the write again from block 0. (#253)
+- **Blocks that a file lacks are left alone.** The NFC app also saves a MIFARE Classic card whose keys it
+  did not all find. Gen 1 and Gen 4 wrote those blocks as zeros, keys and access bits included, which
+  leaves a sector that no reader can open. The app now counts them before and after the write, and
+  refuses a file without a single block. An Ultralight or NTAG file that was not read to the end is
+  counted the same way. When it lacks just the password pages, as nearly every saved NTAG does, only the
+  result says so.
+- **An old MIFARE Classic file is really written to a Gen 2 or MIFARE Classic card.** With a file from
+  before "Data format version: 2" the app wrote nothing and still showed Success.
+- **Skip pressed twice in a row doesn't lose the found keys.** The second press used to throw them away,
+  and the write went on without them.
+- **A Gen 2 or MIFARE Classic card that keeps its old UID is reported.** Some cards confirm the write to
+  block 0 and ignore it. The app now reads the block back.
+- **A dump of a Gen 1 card with a 7-byte UID has the right UID, SAK and ATQA.** It was saved as a card
+  with a 4-byte UID.
+- **A Gen 4 wipe that stops partway can be tried again on a card with a password.** The wipe resets the
+  password first, and the app went on using the old one. The card's menu now shows the settings that a
+  stopped wipe or write left.
+- **A Gen 3 NfcV card can't be written or wiped by mistake.** A wipe could destroy one. The app now
+  recognises it and says that support is in development; Info still reads it. This was tested on a simulated
+  card only. (#255)
+- **A wipe leaves the UID of a Gen 1 NfcV card alone.** (#255)
+- **An NfcV wipe or write that loses the card in its last blocks says so.** It could be reported as a
+  success.
+- **The Info of an NfcV card shows `--` for a block it could not read.** Such a block used to show zeros.
+- **A short dropout after an NfcV write no longer hides the note about older data** in the blocks above the
+  file.
+- **A wrong password for a Gen 4 card is reported.** The app used to take the card for another type, or for
+  one that isn't magic.
+- **A Gen 4 card whose answer to a password change got lost** isn't reported as failed when it did take the
+  new password.
+
+## 2.5
+
+### Added
+
+- **ISO15693 / NfcV support** - The app can now detect an ISO15693 tag, show its Info, and
+  **clone / wipe / write the UID** of a magic ISO15693 card the same way it handles other magic
+  types. **gen1 and gen2 cards only; gen3 is not supported.**
+  - **Write clones a saved ISO15693 or SLIX file**: the UID, AFI, DSFID and every data block. A result
+    screen lists anything that was not copied, or that still differs from the file.
+  - **Write UID takes a UID typed in by hand.** On a gen2 card it also resets the block count and IC
+    reference the card reports.
+  - **Gen1 is tried only after you agree to it.** Write and Write UID try gen2 first, which leaves a
+    tag that is not magic unchanged. The gen1 attempt is an ordinary write to blocks 56, 57, 62 and
+    63, so on a tag that is not gen1 it can overwrite the data in them.
+  - Magic status on ISO15693 can only be confirmed by writing, so the scan shows every ISO15693
+    tag as a Magic candidate.
+  - **A wipe can brick a gen3 card.** It cannot tell if a card is gen3, and zeroing an
+    un-finalized gen3 card's configuration bricks it permanently, per the author of proxmark's
+    ISO15693 V3 support (not tried in testing). The wipe's confirmation screen warns about it.
+  - **A wipe can change a gen1 card's UID**, since blocks 56/57 are its UID registers. The app
+    re-reads the UID afterwards and, where it can, displays the UID the card now answers to.
+  - **Keep one tag in the field at a time.** Most writes are addressed to the card, but the gen2
+    UID write and all reads are not.
+  - See [ISO15693.md](ISO15693.md) for how each operation behaves and what it was tested on.
+
 ## 2.4
 
 ### Added

@@ -46,6 +46,15 @@ static bool nfc_magic_scene_file_select_is_file_suitable(NfcMagicApp* instance) 
         if(protocol == NfcProtocolMfClassic) {
             suitable = true;
         }
+    } else if(instance->protocol == NfcMagicProtocolIso15693) {
+        // Any ISO15693-3 dump is a valid clone source for a magic ISO15693 target, and so is one saved
+        // under a protocol built on ISO15693-3: the stock NFC app saves an NXP SLIX tag as SLIX. What
+        // a clone writes is the ISO15693-3 data underneath, which nfc_device_get_data hands over when
+        // asked for the parent protocol, so the SLIX-only settings are not copied.
+        if(protocol == NfcProtocolIso15693_3 ||
+           nfc_protocol_has_parent(protocol, NfcProtocolIso15693_3)) {
+            suitable = true;
+        }
     } else if(
         instance->protocol == NfcMagicProtocolUscuidUl ||
         instance->protocol == NfcMagicProtocolUscuidUlNotDetected) {
@@ -86,18 +95,23 @@ static bool nfc_magic_scene_file_select_is_uid_len_mismatch(NfcMagicApp* instanc
 void nfc_magic_scene_file_select_on_enter(void* context) {
     NfcMagicApp* instance = context;
 
-    instance->source_uid_mismatch = false;
-
     if(nfc_magic_load_from_file_select(instance)) {
         if(!nfc_magic_scene_file_select_is_file_suitable(instance)) {
-            scene_manager_next_scene(instance->scene_manager, NfcMagicSceneWrongCard);
+            nfc_magic_app_show_wrong_file(instance, NfcMagicWrongFileType);
         } else if(nfc_magic_scene_file_select_is_uid_len_mismatch(instance)) {
-            instance->source_uid_mismatch = true;
-            scene_manager_next_scene(instance->scene_manager, NfcMagicSceneWrongCard);
-        } else if(
-            instance->protocol == NfcMagicProtocolClassic ||
-            instance->protocol == NfcMagicProtocolGen2) {
+            nfc_magic_app_show_wrong_file(instance, NfcMagicWrongFileUidLength);
+        } else if(nfc_magic_app_is_source_empty(instance)) {
+            nfc_magic_app_show_wrong_file(instance, NfcMagicWrongFileEmpty);
+        } else if(nfc_magic_app_has_keys(instance)) {
             scene_manager_next_scene(instance->scene_manager, NfcMagicSceneMfClassicDictAttack);
+        } else if(instance->protocol == NfcMagicProtocolIso15693) {
+            // ISO15693 clone goes straight to the write. The UID comes first and data blocks follow only
+            // once it reads back as the target, so a card that keeps its UID keeps its data (see the
+            // poller). Gen2 reaches the write unprompted too when it can take the whole file, see the key
+            // search. The others show the question below regardless of the card. The wipe prompts because
+            // destruction is its only product, whereas a clone leaves the card holding the image the user
+            // picked.
+            scene_manager_next_scene(instance->scene_manager, NfcMagicSceneIso15693Write);
         } else {
             scene_manager_next_scene(instance->scene_manager, NfcMagicSceneWriteConfirm);
         }

@@ -6,7 +6,7 @@
 #include "protocols/gen2/gen2_poller.h"
 #include "protocols/gen4/gen4_poller.h"
 #include "protocols/uscuid_ul/uscuid_ul_poller.h"
-#include "../helpers/mfc_key_cache.h"
+#include "mfc_key_cache.h"
 #include <nfc/nfc_poller.h>
 #include <nfc/protocols/iso14443_3a/iso14443_3a.h>
 
@@ -35,6 +35,7 @@ struct NfcMagicScanner {
     uint8_t uid[ISO14443_3A_MAX_UID_SIZE];
     uint8_t uid_len;
     UscuidUlData uscuid_ul_data;
+    Iso15693CardInfo iso15693_card;
 
     // Sector-0 keys the key cache holds for the card named by mfc_probe_uid, handed to the Gen2
     // CUID write probe. Kept across detect passes so the cache is read once per card, not once
@@ -52,7 +53,7 @@ struct NfcMagicScanner {
 
 static const NfcProtocol nfc_magic_scanner_not_magic_protocols[] = {
     NfcProtocolIso14443_3b,
-    NfcProtocolIso15693_3,
+    // NfcProtocolIso15693_3 is absent: nfc_magic_scanner_detect_pass() names every one of those.
     NfcProtocolFelica,
 };
 
@@ -63,6 +64,7 @@ static void nfc_magic_scanner_reset(NfcMagicScanner* instance) {
     memset(instance->uid, 0, sizeof(instance->uid));
     instance->uid_len = 0;
     memset(&instance->uscuid_ul_data, 0, sizeof(UscuidUlData));
+    memset(&instance->iso15693_card, 0, sizeof(Iso15693CardInfo));
     instance->mfc_probe_key_count = 0;
     memset(instance->mfc_probe_uid, 0, sizeof(instance->mfc_probe_uid));
     instance->mfc_probe_uid_len = 0;
@@ -76,10 +78,8 @@ NfcMagicScanner* nfc_magic_scanner_alloc(Nfc* nfc, Storage* storage) {
     instance->nfc = nfc;
     instance->storage = storage;
     instance->gen4_data = gen4_alloc();
-    // Nothing else initialises the scan state before the first session: start doesn't reset, and
-    // reset otherwise runs only once the worker exits. The probe memo below in particular has to
-    // begin zeroed -- a chance match against malloc'd bytes would skip the lookup and hand
-    // gen2_poller_detect_type a garbage key count to iterate.
+    // Nothing else sets up the scan state before the first session: start doesn't reset, and reset
+    // otherwise runs only once the worker exits.
     nfc_magic_scanner_reset(instance);
 
     return instance;
@@ -140,8 +140,8 @@ static bool nfc_magic_scanner_detect_gen4(NfcMagicScanner* instance) {
     return false;
 }
 
-static bool nfc_magic_scanner_detect_mf_classic(Nfc* nfc) {
-    NfcPoller* poller = nfc_poller_alloc(nfc, NfcProtocolMfClassic);
+static bool nfc_magic_scanner_detect_protocol(Nfc* nfc, NfcProtocol protocol) {
+    NfcPoller* poller = nfc_poller_alloc(nfc, protocol);
     bool detected = nfc_poller_detect(poller);
     nfc_poller_free(poller);
     return detected;
@@ -193,10 +193,7 @@ static void nfc_magic_scanner_load_mfc_probe_keys(
 
 static bool nfc_magic_scanner_detect_not_magic(Nfc* nfc) {
     for(size_t i = 0; i < COUNT_OF(nfc_magic_scanner_not_magic_protocols); i++) {
-        NfcPoller* poller = nfc_poller_alloc(nfc, nfc_magic_scanner_not_magic_protocols[i]);
-        bool detected = nfc_poller_detect(poller);
-        nfc_poller_free(poller);
-        if(detected) {
+        if(nfc_magic_scanner_detect_protocol(nfc, nfc_magic_scanner_not_magic_protocols[i])) {
             return true;
         }
     }
@@ -215,6 +212,18 @@ static bool nfc_magic_scanner_detect_pass(NfcMagicScanner* instance, NfcMagicPro
     // mistaken for a Gen2 CUID or a blank Ultralight.
     if(nfc_magic_scanner_detect_gen4(instance)) {
         *protocol = NfcMagicProtocolGen4;
+        return true;
+    }
+
+    // ISO15693 (NfcV) is a different RF technology from ISO14443-3A, so it has a session of its own and
+    // does not depend on the identity read above. Not every magic one can be told without a write, so an
+    // ordinary card is reported too, like a MIFARE Classic.
+    uint8_t iso15693_uid[ISO15693_3_UID_SIZE];
+    if(iso15693_identify_scan(instance->nfc, iso15693_uid, &instance->iso15693_card)) {
+        _Static_assert(sizeof(instance->uid) >= ISO15693_3_UID_SIZE, "uid must hold an NfcV UID");
+        memcpy(instance->uid, iso15693_uid, ISO15693_3_UID_SIZE);
+        instance->uid_len = ISO15693_3_UID_SIZE;
+        *protocol = NfcMagicProtocolIso15693;
         return true;
     }
 
@@ -260,7 +269,7 @@ static bool nfc_magic_scanner_detect_pass(NfcMagicScanner* instance, NfcMagicPro
             *protocol = NfcMagicProtocolGen2;
             return true;
         }
-        if(nfc_magic_scanner_detect_mf_classic(instance->nfc)) {
+        if(nfc_magic_scanner_detect_protocol(instance->nfc, NfcProtocolMfClassic)) {
             *protocol = NfcMagicProtocolClassic;
             return true;
         }
@@ -297,6 +306,7 @@ static int32_t nfc_magic_scanner_worker(void* context) {
                 .data.gen2_type = instance->gen2_type,
                 .data.gen1_uid_len = instance->gen1_uid_len,
                 .data.uscuid_ul = instance->uscuid_ul_data,
+                .data.iso15693 = instance->iso15693_card,
                 .data.uid_len = instance->uid_len,
             };
             memcpy(event.data.uid, instance->uid, sizeof(event.data.uid));
@@ -304,7 +314,8 @@ static int32_t nfc_magic_scanner_worker(void* context) {
             break;
         }
 
-        // Non-ISO14443-3A cards (ISO14443-3B / ISO15693 / FeliCa) are simply not magic.
+        // Remaining non-ISO14443-3A cards (ISO14443-3B / FeliCa) are simply not magic.
+        // (ISO15693 is handled separately, above.)
         if(nfc_magic_scanner_detect_not_magic(instance->nfc)) {
             NfcMagicScannerEvent event = {
                 .type = NfcMagicScannerEventTypeDetectedNotMagic,

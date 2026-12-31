@@ -16,7 +16,7 @@ typedef struct {
     uint32_t preset_index; // AKA Modulation
     bool protocol_file_names;
     bool enable_hopping;
-    uint32_t ignore_filter;
+    bool ignore_list_on;
     uint32_t filter;
     float rssi;
     bool delete_old_signals;
@@ -28,7 +28,7 @@ typedef struct {
     bool enable_sound;
     bool autosave;
     float hopping_threshold;
-    uint8_t tx_power;
+    uint32_t tx_power;
 } SubGhzLastSettings;
 
 SubGhzLastSettings* subghz_wardriving_last_settings_alloc(void);
